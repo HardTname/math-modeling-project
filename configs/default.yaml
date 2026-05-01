@@ -1,0 +1,68 @@
+project:
+  name: campus_social
+  random_seed: 20260430
+  progress: true
+
+paths:
+  input: data/校园圈抽样数据.xlsx
+  output: runs/final
+
+community:
+  min_top_size:
+  layout_seed: 20260430
+
+recommend:
+  target_user: S11
+  weights:
+    common_neighbors_norm: 1.35
+    graph_jaccard: 1.10
+    adamic_adar_norm: 1.00
+    resource_allocation_norm: 0.80
+    shortest_path_score: 0.75
+    same_grade: 0.45
+    same_major_category: 0.55
+    same_major: 0.75
+    same_class: 0.75
+    club_jaccard: 1.10
+    behavior_cosine: 0.95
+    activity_score_norm: 0.65
+    degree_norm: 0.45
+    bridge_bonus: 0.35
+
+diffusion:
+  horizon_hours: 48
+  start_clock_hour: 12
+  topic: tech
+  monte_carlo_iterations: 5000
+  candidate_validation_iterations: 2000
+  key_user_top_n: 20
+
+push:
+  topic: culture
+  active_quantile: 0.50
+  daily_quota: 10
+  days: 2
+  candidate_pool_size: 200
+  greedy_iterations_native: 10000
+  greedy_iterations_python: 1000
+  progress_chunks: 24
+  local_search_enabled: true
+  local_search_iterations_native: 20000
+  local_search_iterations_python: 1000
+  local_search_min_improvement: 0.50
+  local_search_max_rounds: 1
+  plan_validation_enabled: true
+  plan_validation_iterations_per_seed: 10000
+  plan_validation_seed_count: 5
+  plan_validation_top_k: 8
+  stability_seed_count: 5
+  stability_iterations_per_seed: 2000
+  final_iterations: 10000
+  min_marginal_gain: 5.0
+  push_time_candidates:
+    - { hour: 0, label: "D1 12:00" }
+    - { hour: 3, label: "D1 15:00" }
+    - { hour: 8, label: "D1 20:00" }
+    - { hour: 24, label: "D2 12:00" }
+    - { hour: 27, label: "D2 15:00" }
+    - { hour: 32, label: "D2 20:00" }

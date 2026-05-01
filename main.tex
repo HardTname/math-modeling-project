@@ -1,0 +1,605 @@
+\documentclass[UTF8]{ctexart}
+
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{longtable}
+\usepackage{array}
+
+\geometry{a4paper, margin=2.5cm}
+\hypersetup{colorlinks=true, linkcolor=black, citecolor=black, urlcolor=blue}
+
+\title{基于社交网络结构与用户属性的校园社交价值分析}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+本文基于校园社交平台抽样数据，围绕社群识别、好友推荐、信息扩散和消息推送四个问题建立模型。首先将学生抽象为节点、好友关系抽象为无向边，经过缺失值、重复边和自环处理后得到含 200 个节点、1198 条边的连通社交网络。问题一采用 NetworkX 实现的 Louvain 社群发现方法，并结合内部密度、平均内部度、conductance 与社群间归一化边密度分析社群紧密度和社群关系。问题二针对 S11 构造非好友候选集，使用共同邻居、Jaccard、Adamic-Adar、Resource Allocation、属性同质性、社团重叠和行为余弦相似度等特征进行经验加权排序。问题三根据题面给定的 logistic 转发概率构建事件驱动 Monte Carlo 扩散模型，并用度中心性、介数中心性、k-core、话题参与度和活跃度的经验加权分数选取科技话题关键用户。问题四在文化话题下建立基于仿真的贪心边际收益推送策略，在合法推送时刻和每日 quota 约束下逐步选择期望触达增益最大的推送动作。结果表明，样本网络可划分为 9 个单归属社群，模块度为 0.2630；S11 的推荐 Top3 为 S19、S2、S146；科技话题关键用户为 S6，48 小时平均唯一触达 169.93 人；文化话题最终选择 4 次推送，48 小时平均唯一触达 175.41 人。本文同时指出，好友推荐和推送策略均为经验加权或启发式模型，所得分数仅用于排序和仿真估计，不代表严格概率或全局最优解。
+\end{abstract}
+
+\noindent\textbf{关键词：} 社交网络；Louvain 社群发现；链接预测；Monte Carlo 扩散；贪心推送策略
+
+\section{问题重述}
+校园社交平台中的好友关系和用户行为数据能够反映学生之间的结构性联系、兴趣相似性和信息传播潜力。给定好友关系表、用户属性表和行为数据表，需完成以下四项建模任务：
+
+第一，识别校园社交网络中的社群结构，分析社群规模、紧密程度、社群间关系强弱以及主要社群的功能定位。
+
+第二，针对用户 S11 给出潜在好友推荐，说明推荐理由，并分析为什么这些用户尚未成为好友。
+
+第三，在科技类话题场景下选择关键发布用户，模拟信息在 48 小时内的传播过程，估计触达人数和转发规模。
+
+第四，在文化类话题场景下设计消息推送方案，在有限推送时刻和每日推送次数约束下提高传播触达效果。
+
+\section{问题分析}
+四个问题共享同一张社交网络。问题一关注网络的中观结构，需要先把好友关系转化为无向图，并使用社群发现算法得到单归属社群划分，再用密度、边界和跨社群连接强度评价社群。问题二本质上是面向单个目标用户的候选好友排序，代码并未训练机器学习模型，而是对图结构相似性、属性同质性和行为相似性进行经验加权。问题三和问题四均涉及概率扩散；代码采用题面给定的转发概率公式，以 Monte Carlo 仿真估计期望触达。问题三先选一个科技话题关键用户作为初始源，问题四则在候选推送动作中按边际触达增益贪心选择。
+
+因此，本文的建模原则是：所有方法均以最终代码为准；经验权重仅解释为人工设定的排序权重；贪心策略仅解释为启发式边际收益选择；所有传播结果均解释为 Monte Carlo 仿真估计值。
+
+\section{模型假设}
+\begin{enumerate}
+  \item 好友关系为互惠关系，故将好友边建模为无向边。
+  \item 同一对学生之间至多保留一条无向好友边，自环不代表有效社交关系，予以删除。
+  \item 用户属性和行为数据在 48 小时仿真窗口内保持不变。
+  \item 行为表中的科技类话题参与度和文化类话题参与度分别反映用户对对应话题的转发倾向。
+  \item 活跃时段决定用户下一次看到好友信息的时间；全天活跃用户在信息到达时即可看到。
+  \item Monte Carlo 仿真次数有限，结果存在随机误差，本文用均值、标准差和分位数描述不确定性。
+  \item Q4 的推送策略以提高期望唯一触达人数为目标，未额外引入社群公平性约束或重复覆盖惩罚。
+\end{enumerate}
+
+\section{符号说明}
+\begin{longtable}{p{0.18\textwidth}p{0.72\textwidth}}
+\toprule
+符号 & 含义 \\
+\midrule
+\endfirsthead
+\toprule
+符号 & 含义 \\
+\midrule
+\endhead
+\(G=(V,E)\) & 校园好友无向图，\(V\) 为学生集合，\(E\) 为好友边集合。\\
+\(n,m\) & 全图节点数和边数。\\
+\(\Gamma(u)\) & 用户 \(u\) 的邻居集合。\\
+\(C_c\) & 第 \(c\) 个社群的节点集合。\\
+\(n_c,m_c\) & 社群 \(C_c\) 的节点数和内部边数。\\
+\(b_c\) & 社群 \(C_c\) 与外部相连的边端计数。\\
+\(\rho_c\) & 社群内部密度。\\
+\(e_{ij}\) & 社群 \(C_i\) 与 \(C_j\) 之间的好友边数。\\
+\(A_u,F_u\) & 用户 \(u\) 的话题参与度和平均互动频率。\\
+\(\Delta t\) & 用户看到信息时距离原始发布时间的小时数。\\
+\(p_u(t)\) & 用户 \(u\) 在时刻 \(t\) 看到信息后的转发概率。\\
+\(\hat R(S)\) & 推送动作集合 \(S\) 在 Monte Carlo 仿真中的期望唯一触达人数。\\
+\bottomrule
+\end{longtable}
+
+\section{数据预处理}
+项目读取 \texttt{data/校园圈抽样数据.xlsx}，包含好友关系表、用户属性表和行为数据表。原始好友关系表有 1198 行，用户属性表有 200 行，行为数据表有 200 行。用户属性表中“所属社团”缺失 9 个，其余关键列无缺失；好友表中无自环、无空端点、无无向重复边；用户表和行为表均无重复学生 ID。
+
+代码中的预处理流程如下：去除全空行并清理列名；学生 ID 统一为大写字符串；删除好友表中的空端点边和自环；将无向边端点排序后去重；用户表、行为表按学生 ID 去重；行为数值列无法转为数值时填 0；缺失社团填为空字符串，活跃时段缺失时填“全天”；最后校验所有好友边端点均出现在用户表中，且每个用户都有行为数据。
+
+预处理后构造得到无向图 \(G\)，其基本统计量见表 \ref{tab:network-basic}。网络为单连通分量且没有孤立节点，说明所有用户均可通过好友路径间接连接，适合进行社群发现和扩散仿真。
+
+\begin{table}[H]
+\centering
+\caption{预处理后社交网络基本统计}
+\label{tab:network-basic}
+\begin{tabular}{lrrrrrrr}
+\toprule
+节点数 & 边数 & 平均度 & 密度 & 连通分量数 & 孤立点数 & 平均聚类系数 & 最大 core \\
+\midrule
+200 & 1198 & 11.98 & 0.0602 & 1 & 0 & 0.1869 & 10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{模型建立与求解}
+
+\subsection{问题一模型建立与求解}
+\subsubsection{问题目标}
+问题一要求识别校园社交网络中的社群，并说明哪些社群内部关系更紧密、哪些社群之间联系更强，以及主要社群是否存在功能定位重叠。
+
+\subsubsection{数据输入}
+输入为预处理后的无向好友图 \(G\) 及节点属性。用户为节点，好友关系为无向边，用户属性和行为数据作为节点属性参与社群画像分析。
+
+\subsubsection{建模思路}
+代码优先调用 NetworkX 的 \texttt{louvain\_communities} 实现 Louvain 社群发现。Louvain 方法通过局部移动节点和压缩社群两个阶段迭代提高模块度，是一种常用的模块度优化启发式算法 \cite{blondel2008fast}。若当前 NetworkX 环境不支持 Louvain，则回退到 greedy modularity；本项目实际输出记录的方法为 Louvain。社群质量用模块度衡量，模块度思想来自 Newman 与 Girvan 对社群结构评价的研究 \cite{newman2004finding}。
+
+\subsubsection{指标定义}
+社群 \(C_c\) 的内部密度定义为
+\begin{equation}
+\rho_c=
+\begin{cases}
+\dfrac{2m_c}{n_c(n_c-1)}, & n_c>1,\\
+0, & n_c\leq 1.
+\end{cases}
+\end{equation}
+其中 \(n_c\) 为社群规模，\(m_c\) 为社群内部边数。该指标越大，说明社群成员之间实际好友边占可能好友边的比例越高。
+
+平均内部度为
+\begin{equation}
+\bar d_c^{\mathrm{in}}=\frac{2m_c}{n_c},
+\end{equation}
+表示社群成员平均连接多少个本社群成员。conductance 定义为
+\begin{equation}
+\phi_c=\frac{b_c}{2m_c+b_c},
+\end{equation}
+其中 \(b_c\) 为社群成员连接到社群外部的边端数量。该值越小，表示社群边界越清晰。为缓解极小社群密度天然偏高的问题，代码还计算
+\begin{equation}
+S_c^{\mathrm{density}}=\rho_c\ln(1+n_c),
+\end{equation}
+作为规模修正的辅助排序分数。
+
+社群间关系强度同时保留原始跨边数和归一化强度。若 \(i\neq j\)，则
+\begin{equation}
+w_{ij}=\frac{e_{ij}}{n_i n_j},
+\end{equation}
+其中 \(e_{ij}\) 为两个社群之间的好友边数。若 \(i=j\)，代码将归一化矩阵对角线设为社群内部密度。
+
+社群“重叠”并非指一个节点属于多个社群。由于 Louvain 输出单归属社群，本文仅从属性画像相似性定义功能重叠。代码使用社团带权 Jaccard、专业分布余弦相似度、年级分布余弦相似度和科技/文化参与度相似度：
+\begin{equation}
+J_w(a,b)=\frac{\sum_k\min(a_k,b_k)}{\sum_k\max(a_k,b_k)},\qquad
+\cos(a,b)=\frac{\sum_k a_kb_k}{\sqrt{\sum_k a_k^2}\sqrt{\sum_k b_k^2}},
+\end{equation}
+\begin{equation}
+s_p=\max\left(0,1-\frac{|\bar A_i-\bar A_j|+|\bar B_i-\bar B_j|}{10}\right),
+\end{equation}
+其中 \(\bar A,\bar B\) 分别为科技和文化参与度均值。综合重叠得分为
+\begin{equation}
+O_{ij}=0.30J_w+0.30\cos_{\mathrm{major}}+0.20\cos_{\mathrm{grade}}+0.20s_p.
+\end{equation}
+这些权重为代码中的经验权重。
+
+\subsubsection{算法流程}
+\begin{enumerate}
+  \item 读取清洗后的用户表、行为表和好友边表，构建无向图。
+  \item 固定随机种子 20260430，调用 Louvain 社群发现。
+  \item 对每个社群计算规模、内部边数、内部密度、平均内部度、外部边数、conductance、规模修正得分和属性画像。
+  \item 按内部密度、规模修正得分、平均内部度、内部边数和规模排序，输出 Top5 紧密社群。
+  \item 构造社群间原始边数矩阵和归一化强度矩阵，并绘制热力图和网络图。
+\end{enumerate}
+
+\subsubsection{结果展示}
+实际识别出 9 个社群，规模依次为 37、30、29、22、21、21、16、12、12，模块度为 0.2630。表 \ref{tab:q1-top5} 展示内部密度最高的 5 个社群。
+
+\begin{table}[H]
+\centering
+\caption{问题一内部密度最高的 5 个社群}
+\label{tab:q1-top5}
+\begin{tabular}{rrrrrrr}
+\toprule
+社群 & 规模 & 内部边数 & 内部密度 & 平均内部度 & 外部边数 & conductance \\
+\midrule
+C7 & 12 & 18 & 0.2727 & 3.0000 & 69 & 0.6571 \\
+C8 & 12 & 17 & 0.2576 & 2.8333 & 55 & 0.6180 \\
+C6 & 16 & 30 & 0.2500 & 3.7500 & 119 & 0.6648 \\
+C3 & 22 & 55 & 0.2381 & 5.0000 & 182 & 0.6233 \\
+C0 & 37 & 149 & 0.2237 & 8.0541 & 331 & 0.5262 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+归一化跨社群联系最强的前几组见表 \ref{tab:q1-inter}。这里的强度已除以两社群之间可能存在的最大边数，因此可以部分抵消大社群天然跨边数更多的影响。
+
+\begin{table}[H]
+\centering
+\caption{主要跨社群关系强度}
+\label{tab:q1-inter}
+\begin{tabular}{lrr}
+\toprule
+社群对 & 原始跨边数 & 归一化强度 \\
+\midrule
+C0--C3 & 63 & 0.0774 \\
+C0--C6 & 38 & 0.0642 \\
+C0--C1 & 68 & 0.0613 \\
+C0--C5 & 45 & 0.0579 \\
+C0--C4 & 43 & 0.0553 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{runs/final/q1_community_sizes.png}
+\caption{社群规模分布}
+\label{fig:q1-size}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{runs/final/q1_intercommunity_heatmap.png}
+\caption{社群间归一化连接强度热力图}
+\label{fig:q1-heat}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\textwidth]{runs/final/q1_network_communities.png}
+\caption{校园社交网络社群划分图}
+\label{fig:q1-network}
+\end{figure}
+
+\subsubsection{结果解释}
+从表 \ref{tab:q1-top5} 可以看出，C7 和 C8 的内部密度最高，但二者规模均为 12，密度偏高可能受到小规模社群影响。C0 的内部密度仅排第五，但规模为 37，内部边数为 149，平均内部度达到 8.0541，说明它并非稀疏大社群，而是同时具有较强内部连接和较大覆盖范围的核心社群。C7、C8、C6 的 conductance 均超过 0.61，表明这些紧密社群仍与外部保持较多联系，并不是完全封闭的小圈层。
+
+社群间联系方面，C0--C3 的归一化强度为 0.0774，是跨社群联系最强的一组。C0 同时与 C1、C4、C5、C6 均有较高连接强度，说明 C0 可能承担跨圈层连接中心的作用。属性画像重叠分析中，Top5 社群两两综合重叠得分最高的是 C8--C0、C8--C6、C8--C3，得分约为 0.70，主要来自专业、年级和参与度分布相近；这只能说明功能画像相似，不表示用户同时属于多个社群。
+
+\subsubsection{合理性验证}
+全图密度为 0.0602，而 Top5 社群内部密度均高于 0.22，明显高于全图平均密度，说明社群内部确实更紧密。模块度为 0.2630，表明划分具有一定结构解释力，但并非极强模块结构。Top5 排序同时输出规模修正得分和平均内部度，可辅助识别小社群密度偏高问题。
+
+\subsubsection{存在问题}
+Louvain 是启发式模块度优化算法，不能保证全局最优。Top5 主要按内部密度排序，小社群仍可能占优。功能定位由属性统计和经验规则给出，应解释为描述性画像，而非严格分类模型。
+
+\subsection{问题二模型建立与求解}
+\subsubsection{问题目标}
+问题二要求为用户 S11 推荐 3 位潜在好友，并解释推荐依据及尚未成为好友的可能原因。
+
+\subsubsection{数据输入}
+输入为预处理后的社交图、用户属性和行为特征。S11 的度数为 37，现有好友 37 人，因此候选集为除 S11 本人和其现有好友之外的 162 名用户。
+
+\subsubsection{建模思路}
+代码未使用监督学习模型，而是采用链接预测与属性相似度的经验加权排序。链接预测中共同邻居、Jaccard、Adamic-Adar 和 Resource Allocation 是常见的局部结构相似性指标 \cite{liben2007link,adamic2003friends,zhou2009predicting}。此外，好友关系在校园场景中往往受年级、专业、班级、社团和行为活跃模式影响，因此模型同时引入属性同质性和行为余弦相似度。
+
+\subsubsection{指标定义}
+对目标用户 \(u\) 和候选用户 \(v\)，共同邻居数为
+\begin{equation}
+CN(u,v)=|\Gamma(u)\cap\Gamma(v)|.
+\end{equation}
+图邻域 Jaccard 为
+\begin{equation}
+J(u,v)=\frac{|\Gamma(u)\cap\Gamma(v)|}{|\Gamma(u)\cup\Gamma(v)|}.
+\end{equation}
+Adamic-Adar 指标为
+\begin{equation}
+AA(u,v)=\sum_{z\in\Gamma(u)\cap\Gamma(v)}\frac{1}{\log d_z},
+\end{equation}
+其中 \(d_z\) 为共同邻居 \(z\) 的度数。Resource Allocation 指标为
+\begin{equation}
+RA(u,v)=\sum_{z\in\Gamma(u)\cap\Gamma(v)}\frac{1}{d_z}.
+\end{equation}
+行为余弦相似度定义为
+\begin{equation}
+\cos(x_u,x_v)=\frac{x_u^\top x_v}{\|x_u\|\|x_v\|},
+\end{equation}
+其中行为向量包含动态发布数量、互动频率、活动参与次数、科技类话题参与度和文化类话题参与度。
+
+最终原始分数为
+\begin{equation}
+s(u,v)=\sum_k w_k x_k(u,v),
+\end{equation}
+其中权重 \(w_k\) 来自配置文件，属于经验权重。主要权重包括：共同邻居归一化 1.35、图 Jaccard 1.10、Adamic-Adar 归一化 1.00、Resource Allocation 归一化 0.80、最短路径得分 0.75、同年级 0.45、同专业类别 0.55、同具体专业 0.75、同班 0.75、社团 Jaccard 1.10、行为余弦 0.95、活跃度 0.65、度数 0.45、bridge bonus 0.35。相对分数为候选集内部 min-max 归一化：
+\begin{equation}
+s_{0-100}=100\cdot\frac{s-s_{\min}}{s_{\max}-s_{\min}}.
+\end{equation}
+该分数只用于排序，不代表成为好友的概率。
+
+\subsubsection{算法流程}
+\begin{enumerate}
+  \item 构造所有非 S11 且非 S11 现有好友的候选用户。
+  \item 对每个候选用户计算结构相似性、属性同质性、社团相似度、行为相似度和候选活跃度。
+  \item 按配置权重进行线性加权，得到原始分数。
+  \item 将原始分数归一化为 0--100，并按相对分数、共同邻居数和候选度数降序排序。
+  \item 输出 Top3 及特征贡献。
+\end{enumerate}
+
+\subsubsection{结果展示}
+表 \ref{tab:q2-top3} 展示推荐给 S11 的 3 名用户。S19 的相对分数最高，S2 虽然共同邻居最多，但由于属性和其他维度贡献不足，综合分数低于 S19。
+
+\begin{table}[H]
+\centering
+\caption{S11 好友推荐 Top3}
+\label{tab:q2-top3}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+候选 & 相对分数 & 共同邻居 & Jaccard & AA & RA & 行为余弦 & 候选度数 & bridge \\
+\midrule
+S19 & 100.00 & 9 & 0.1698 & 3.0149 & 0.4910 & 0.9303 & 25 & 1 \\
+S2 & 96.24 & 14 & 0.2414 & 4.2822 & 0.5517 & 0.8653 & 35 & 0 \\
+S146 & 94.52 & 5 & 0.1250 & 1.6421 & 0.2514 & 0.9895 & 8 & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{runs/final/q2_s11_candidate_scores.png}
+\caption{S11 候选好友相对分数排序}
+\label{fig:q2-score}
+\end{figure}
+
+\subsubsection{结果解释}
+S19 具有 9 位共同好友，与 S11 同属文科大类，行为余弦相似度为 0.9303，并触发 bridge bonus，因此综合得分最高。S2 的共同邻居数达到 14，结构相似性最强，但其年级、专业类别和社团与 S11 的直接重合不足，综合分数排第二。S146 共同邻居较少，但与 S11 同年级、同专业类别、同具体专业，行为余弦相似度高达 0.9895，因此排第三。
+
+尚未成为好友的可能原因也由代码中的规则生成：若缺少同班、同具体专业或共同社团，则线下接触和社团圈层交集可能不足；若活跃时段不同，则线上相遇概率可能偏低。这些原因是基于特征的解释性规则，并非由因果模型估计得到。
+
+\subsubsection{合理性验证}
+候选集中程序显式排除了 S11 本人和已有好友，避免推荐无效对象。现有好友边的统计显示，好友对平均行为余弦相似度为 0.8944，同专业类别比例为 0.4666，平均共同好友数为 3.5409，因此将行为相似、专业同质和共同好友纳入推荐指标具有数据依据。候选集中共同邻居数最大为 14，中位数为 2，Top3 均具有明显高于中位数的结构联系或强属性相似性。
+
+\subsubsection{存在问题}
+模型未进行历史留出验证，也未报告 Precision@K 或 AUC。所有权重均来自配置文件，不是训练得到。bridge bonus 是人工规则，可能偏向跨圈层用户。相对分数只在 162 名候选人内部有意义，不能跨数据集比较。
+
+\subsection{问题三模型建立与求解}
+\subsubsection{问题目标}
+问题三要求在科技类话题下确定关键发布用户，并估计信息发布后 48 小时内的触达和转发规模。
+
+\subsubsection{数据输入}
+输入为无向好友图和用户行为数据。配置中话题为 \texttt{tech}，仿真窗口为 48 小时，起始钟点为 12 点，Monte Carlo 次数为 400。科技类话题参与度使用字段“科技类话题参与度”。
+
+\subsubsection{建模思路}
+关键用户应同时具备网络位置优势和话题传播意愿。代码使用度中心性、介数中心性、k-core、科技参与度、互动频率和活跃度构造经验加权分数。介数中心性刻画节点处于最短路径桥梁位置的程度 \cite{freeman1977set}，k-core 用于描述节点处于网络核心层的程度 \cite{seidman1983network}。随后以排名第一的用户作为初始发布者，根据题面给定的 logistic 转发概率进行事件驱动 Monte Carlo 仿真。
+
+\subsubsection{指标定义}
+关键用户分数为
+\begin{equation}
+K_u=0.30\tilde D_u+0.20\tilde B_u+0.15\tilde C_u+0.20\tilde A_u+0.10\tilde F_u+0.05\tilde H_u,
+\end{equation}
+其中 \(\tilde D_u\) 为度中心性归一化值，\(\tilde B_u\) 为介数中心性归一化值，\(\tilde C_u\) 为 core number 归一化值，\(\tilde A_u\) 为科技参与度归一化值，\(\tilde F_u\) 为互动频率归一化值，\(\tilde H_u\) 为活跃度归一化值。以上权重均为代码中的经验权重。
+
+转发概率为题面公式：
+\begin{equation}
+p_u(t)=\frac{1}{1+\exp[-z_u(t)]},
+\end{equation}
+\begin{equation}
+z_u(t)=-3.5+3.0\frac{A_u}{10}+2.0\frac{F_u}{25}-0.08\Delta t.
+\end{equation}
+其中 \(A_u\) 为科技话题参与度，\(F_u\) 为平均互动频率，\(\Delta t\) 为用户看到信息时距原始发布时间的小时数。概率随参与度和互动频率升高而升高，随传播时间延迟而降低。
+
+\subsubsection{算法流程}
+\begin{enumerate}
+  \item 将无向图转换为 CSR 邻接数组，便于仿真。
+  \item 将活跃时段映射为上午 10 点、下午 15 点、晚上 20 点或全天即时。
+  \item 计算每个用户的关键用户分数，选择分数最高的用户作为初始发布者。
+  \item 初始发布者在 \(t=0\) 触发传播，邻居在其下一次活跃时段看到信息。
+  \item 用户每次看到信息时按 \(p_u(t)\) 独立判定是否产生转发事件；统计唯一触达用户、唯一转发用户、转发事件和看到事件。
+  \item 重复 400 次 Monte Carlo 仿真，输出均值、标准差和分位数。
+\end{enumerate}
+
+\subsubsection{结果展示}
+表 \ref{tab:q3-key} 展示关键用户排序前 5 名。S6 的关键分数为 0.8806，度数为 59，明显高于其他候选，因此被选为科技话题初始发布者。
+
+\begin{table}[H]
+\centering
+\caption{科技话题关键用户 Top5}
+\label{tab:q3-key}
+\begin{tabular}{lrrrrrr}
+\toprule
+排名 & 用户 & 关键分数 & 度数 & 度中心性 & 介数中心性 & 科技参与度 \\
+\midrule
+1 & S6 & 0.8806 & 59 & 0.2965 & 0.0951 & 8 \\
+2 & S7 & 0.6600 & 41 & 0.2060 & 0.0446 & 8 \\
+3 & S14 & 0.6342 & 31 & 0.1558 & 0.0261 & 10 \\
+4 & S3 & 0.6094 & 32 & 0.1608 & 0.0237 & 9 \\
+5 & S4 & 0.5888 & 37 & 0.1859 & 0.0345 & 7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+48 小时扩散统计见表 \ref{tab:q3-spread}。
+
+\begin{table}[H]
+\centering
+\caption{S6 作为科技话题源用户的 48 小时扩散结果}
+\label{tab:q3-spread}
+\begin{tabular}{lrrrrr}
+\toprule
+指标 & 均值 & 标准差 & 5\%分位数 & 中位数 & 95\%分位数 \\
+\midrule
+唯一触达人数 & 169.93 & 11.93 & 150.95 & 172.00 & 187.00 \\
+唯一转发用户数 & 35.81 & 7.59 & 24.00 & 35.00 & 49.00 \\
+转发事件数 & 37.24 & 8.27 & 24.00 & 37.00 & 52.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{runs/final/q3_spread_timeline.png}
+\caption{科技话题 48 小时传播曲线}
+\label{fig:q3-timeline}
+\end{figure}
+
+\subsubsection{结果解释}
+S6 的高得分主要来自极高的度数和介数中心性，说明其既连接大量直接好友，也可能处在较多跨区域路径上。扩散结果显示，平均唯一触达人数达到 169.93，占全部 200 名用户的约 84.97\%。但平均唯一转发用户数为 35.81，说明大多数用户只是看到信息，并不一定产生转发。转发事件数略高于唯一转发用户数，是因为 Python 仿真中同一用户可能多次看到信息并产生多次转发事件。
+
+候选扩散验证文件 \texttt{q3\_candidate\_diffusion.csv} 对 Top20 候选关键用户分别仿真。S6 的平均唯一触达为 169.93，高于 S4 的 167.80、S5 的 165.56、S26 的 165.38 和 S7 的 164.80，说明经验关键分数选出的 S6 在本次仿真中也具有较好的实际扩散效果。
+
+\subsubsection{合理性验证}
+转发概率对参与度和互动频率单调增加、对时间延迟单调减少，符合题意。仿真结果中唯一转发用户数始终不超过唯一触达人数，转发事件数不超过看到事件数。最终统计来自 400 次 Monte Carlo 仿真，并报告了 5\%--95\% 区间，能反映随机波动。
+
+\subsubsection{存在问题}
+关键用户分数权重为经验设定，没有通过训练或敏感性分析确定。扩散模型只考虑好友边和活跃时段，未考虑内容质量、用户疲劳、平台算法曝光等因素。C++ 扩散后端在当前输出中缺少事件字段，Q3 最终使用 Python fallback 结果。
+
+\subsection{问题四模型建立与求解}
+\subsubsection{问题目标}
+问题四要求在文化类话题下设计消息推送计划，在 48 小时窗口、每日推送 quota 和合法推送时刻约束下提升传播触达。
+
+\subsubsection{数据输入}
+输入为同一社交图和行为数据。配置中话题为 \texttt{culture}，仿真窗口为 48 小时，每日最多 10 次推送，共 2 天。合法候选时刻为 D1 12:00、D1 15:00、D1 20:00、D2 12:00、D2 15:00、D2 20:00；48 小时及之后的时刻不会进入候选集。
+
+\subsubsection{建模思路}
+代码先筛选活跃度不低于中位数的用户，再用文化参与度、互动频率、度数、core number 和活跃度构造候选优先级，仅保留前 200 个候选。随后在“候选用户 \(\times\) 合法推送时刻”的动作空间中，每轮选择期望触达边际增益最大的动作。该思想与最大覆盖和子模函数优化中的边际收益贪心方法相近 \cite{nemhauser1978analysis}，但本文未证明当前仿真目标满足严格子模性，因此仅将其作为启发式策略。
+
+\subsubsection{指标定义}
+候选优先级为
+\begin{equation}
+P_u=0.35\tilde A_u^{\mathrm{culture}}+0.20\tilde F_u+0.20\tilde d_u+0.10\tilde C_u+0.15\tilde H_u.
+\end{equation}
+其中各项分别为文化参与度、互动频率、度数、core number 和活跃度的归一化值。推送动作 \(a=(u,t)\) 的边际增益定义为
+\begin{equation}
+\Delta(a\mid S)=\hat R(S\cup\{a\})-\hat R(S),
+\end{equation}
+其中 \(\hat R(S)\) 为在推送动作集合 \(S\) 下 Monte Carlo 估计的 48 小时期望唯一触达人数。贪心选择规则为
+\begin{equation}
+a^\ast=\arg\max_{a\in\mathcal A(S)}\Delta(a\mid S).
+\end{equation}
+若最大边际增益不超过配置阈值 5.0，则停止继续推送。
+
+\subsubsection{算法流程}
+\begin{enumerate}
+  \item 使用文化类参与度准备扩散参数。
+  \item 计算用户活跃度，保留活跃度不低于 0.50 分位数的用户。
+  \item 计算候选优先级并截取候选池。
+  \item 枚举当前仍满足 quota、合法时刻和未重复用户约束的推送动作。
+  \item 对每个候选动作估计加入该动作后的期望触达人数，计算边际增益。
+  \item 选择边际增益最大的动作；若增益不超过 5.0，则停止。
+  \item 对最终方案用 600 次 Monte Carlo 进行评估，并用 5 个随机种子各 200 次进行稳定性检验。
+\end{enumerate}
+
+\subsubsection{结果展示}
+最终推送计划见表 \ref{tab:q4-plan}。实际只选择 4 次推送，均发生在第 1 天。这是因为第 4 次之后候选动作的最大边际增益未超过阈值 5.0，而不是每日 quota 已用满。
+
+\begin{table}[H]
+\centering
+\caption{文化话题推送计划}
+\label{tab:q4-plan}
+\begin{tabular}{rrrrlrrrr}
+\toprule
+顺序 & 天 & 相对小时 & 时刻 & 用户 & 文化参与度 & 互动频率 & 度数 & 边际增益 \\
+\midrule
+1 & 1 & 0 & D1 12:00 & S19 & 10 & 18.9 & 25 & 129.92 \\
+2 & 1 & 0 & D1 12:00 & S13 & 10 & 15.4 & 28 & 29.36 \\
+3 & 1 & 0 & D1 12:00 & S131 & 8 & 25.0 & 14 & 12.50 \\
+4 & 1 & 3 & D1 15:00 & S162 & 10 & 16.1 & 12 & 5.80 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+最终仿真结果见表 \ref{tab:q4-spread}。
+
+\begin{table}[H]
+\centering
+\caption{文化话题推送方案 48 小时扩散结果}
+\label{tab:q4-spread}
+\begin{tabular}{lrrrrr}
+\toprule
+指标 & 均值 & 标准差 & 5\%分位数 & 中位数 & 95\%分位数 \\
+\midrule
+唯一触达人数 & 175.41 & 24.34 & 156.00 & 180.00 & 191.00 \\
+唯一转发用户数 & 43.05 & 9.44 & 29.95 & 44.00 & 56.00 \\
+转发事件数 & 48.07 & 10.84 & 33.00 & 49.00 & 64.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{runs/final/q4_push_simulation_timeline.png}
+\caption{文化话题推送方案传播曲线}
+\label{fig:q4-timeline}
+\end{figure}
+
+\subsubsection{结果解释}
+第一次推送 S19 的边际增益达到 129.92，说明在没有其他源的情况下，高文化参与度、高互动频率且度数较高的用户能够显著启动传播。第二、三次推送仍有较高增益，但边际收益逐步下降，符合覆盖类问题中“已覆盖用户越多，新增覆盖越难”的直观规律。第四次推送增益为 5.80，刚高于阈值；继续选择时最大边际收益不足 5，因此停止。最终平均唯一触达人数为 175.41，略高于 Q3 单源科技话题扩散的 169.93，但标准差也更高，说明推送方案在不同随机路径下波动更明显。
+
+\subsubsection{合理性验证}
+推送计划满足合法时刻约束、每日 quota 约束和同一用户最多主动推送一次约束。边际收益检查显示 4 个被选动作的最小边际增益为 5.8033，均高于阈值 5.0。稳定性检验使用 5 个随机种子、每个种子 200 次仿真，平均触达人数为 176.19，标准差为 21.28，与最终 600 次仿真的均值 175.41 接近，说明结果在当前随机设置下基本稳定。
+
+\subsubsection{存在问题}
+当前优化目标只关注期望唯一触达人数，没有显式控制社群覆盖均衡性或重复曝光成本。更重要的是，贪心边际评估在 native 可用时使用 C++ 后端，而最终统计因 C++ 输出缺少事件字段使用 Python fallback；两者对重复转发事件的处理不完全一致。因此推送方案应解释为基于当前实现的启发式方案，不应解释为严格全局最优。
+
+\section{结果分析}
+问题一显示，校园网络整体较稠密且完全连通，平均度为 11.98，高于许多稀疏在线社交抽样网络。Louvain 划分得到的 9 个社群规模差异不大，没有出现单一巨型社群吞并其他社群的情况。Top5 内部密度均显著高于全图密度，说明社群结构具有实际解释力；但最紧密的 C7、C8 规模较小，密度优势需结合规模修正得分和平均内部度共同判断。
+
+问题二推荐结果中，S19、S2、S146 分别体现了三类推荐逻辑：S19 是结构联系、同专业类别和行为相似的综合型候选；S2 是共同好友数量特别多的结构型候选；S146 是属性同质性和行为相似性突出的候选。这说明加权模型不是单纯按共同好友排序，否则 S2 会排第一。该结果符合代码设计，但也意味着排序对经验权重较敏感。
+
+问题三中，S6 的度数和介数中心性优势明显，作为初始发布者能够在 48 小时内平均触达约 85\% 的用户。传播曲线呈阶梯状增长，原因是活跃时段被离散映射到上午、下午和晚上，信息主要在这些时间点集中被看到。唯一转发用户数远低于唯一触达人数，说明触达不等于主动扩散。
+
+问题四中，推送策略没有用满两天 20 次 quota，而是在 4 次后停止。这一结果说明代码中的最小边际收益阈值对方案规模起主导作用。若业务目标更重视充分使用 quota、均衡触达不同社群或覆盖长尾用户，则需要修改目标函数或约束。
+
+\section{模型检验与合理性分析}
+\subsection{数据层面检验}
+原始好友表无缺失端点、自环和无向重复边，预处理后仍为 1198 条边。用户表与行为表均有 200 行且无重复学生 ID，行为表覆盖所有用户。用户属性表中 9 个社团字段缺失，被填为空字符串，因此涉及社团相似度的结果会对这些用户较保守。预处理后的网络有 200 个节点、1198 条边、平均度 11.98、密度 0.0602、1 个连通分量、0 个孤立节点，说明网络规模与后续图分析相匹配。
+
+\subsection{指标层面检验}
+问题一 Top5 社群内部密度均高于全图密度，说明“紧密社群”的判定具有结构依据。代码同时输出规模修正得分，帮助判断小社群密度偏高问题。社群间关系强弱使用归一化跨边密度，避免只看原始跨边数导致大社群天然占优。问题二候选集排除了已有好友和目标用户本人，推荐指标不会把已存在关系重复推荐。问题四的边际收益检查确认所有被选动作均超过阈值，但模型没有检查社群公平覆盖，这是当前目标函数的限制。
+
+\subsection{算法层面检验}
+Louvain、布局、Monte Carlo 均使用配置中的随机种子或固定种子，增强可复现性。问题三和问题四均报告 Monte Carlo 分位数，Q4 还进行了多随机种子稳定性检验。好友推荐和关键用户排序的权重均为经验权重，论文中不将其表述为训练参数。Q4 贪心策略只保证每一步在当前估计下边际收益最大，不保证全局最优；且 native 贪心评估与最终 Python 仿真存在实现语义差异，需要保守解释。
+
+\subsection{结果层面检验}
+Q2 的推荐对象均为 S11 的非好友，且 Top3 至少具有共同好友、属性同质性或行为相似性中的一种显著优势。Q3 中唯一转发用户数不超过唯一触达人数，转发事件数不超过看到事件数，符合传播统计约束。Q4 的最终推送用户分布集中在第 1 天，是由边际收益阈值导致的模型结果，不是程序错误；若希望两天均衡推送，应在目标函数中加入时段或社群均衡项。
+
+\section{模型优缺点}
+\subsection{优点}
+第一，模型链条完整，从数据清洗、图构建、社群分析、推荐排序到扩散仿真均有输出文件支持。第二，关键指标均可由代码复现，避免将简单规则包装为复杂模型。第三，Q3 和 Q4 区分唯一触达用户、唯一转发用户、转发事件和看到事件，比只统计最终人数更细致。第四，Q4 通过边际收益阈值避免在新增触达很低时继续推送。
+
+\subsection{缺点}
+第一，多处权重为经验设定，缺少系统的参数敏感性分析。第二，好友推荐没有历史验证集，因此无法评估真实推荐准确率。第三，社群功能定位依赖属性统计和规则判断，不是经过验证的分类模型。第四，Q4 的目标函数未显式考虑社群公平、重复曝光和用户反感成本。第五，native C++ 扩散后端与 Python fallback 在事件字段和重复转发处理上不完全一致，会影响 Q4 贪心评估与最终仿真的一致性。
+
+\section{结论}
+本文严格依据当前项目最终代码和输出结果，对校园社交平台数据进行了数学建模分析。预处理后网络包含 200 名用户和 1198 条好友边，整体连通。问题一使用 Louvain 方法得到 9 个社群，模块度为 0.2630，内部密度最高的社群为 C7、C8、C6、C3、C0。问题二基于经验加权链接预测与属性相似度，为 S11 推荐 S19、S2、S146。问题三在科技话题下选取 S6 为关键发布用户，48 小时平均唯一触达 169.93 人。问题四在文化话题下采用仿真边际收益贪心策略，最终选择 S19、S13、S131、S162 四次推送，平均唯一触达 175.41 人。
+
+需要强调的是，本文所得推荐分数、关键用户分数和推送边际收益均是基于当前代码设定的经验指标或 Monte Carlo 估计，不应解释为严格概率、因果效应或全局最优解。若后续需要投入实际平台使用，应进一步进行历史回测、权重敏感性分析和多目标推送约束设计。
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\appendix
+\section{主要程序文件说明}
+\begin{longtable}{p{0.32\textwidth}p{0.58\textwidth}}
+\toprule
+文件 & 作用 \\
+\midrule
+\endfirsthead
+\toprule
+文件 & 作用 \\
+\midrule
+\endhead
+\texttt{src/campus\_social/schema.py} & 定义输入表名、字段名、ID 标准化、缺失值处理、去重和数据校验。\\
+\texttt{src/campus\_social/io\_excel.py} & 读取 Excel 三张工作表并调用标准化和校验流程。\\
+\texttt{src/campus\_social/graph\_build.py} & 构造 NetworkX 无向图，并将图转为 CSR 数组。\\
+\texttt{src/campus\_social/feature\_engineering.py} & 计算用户活跃度、聚类系数、core number、推荐候选特征和好友边统计。\\
+\texttt{src/campus\_social/q1\_community.py} & 执行 Louvain 社群发现、社群指标计算、社群间矩阵与图表输出。\\
+\texttt{src/campus\_social/q2\_recommend.py} & 为 S11 构造非好友候选集，按经验权重打分并输出 Top3。\\
+\texttt{src/campus\_social/q3\_diffusion.py} & 计算科技话题关键用户分数，并进行事件驱动 Monte Carlo 扩散仿真。\\
+\texttt{src/campus\_social/q4\_push\_opt.py} & 构造文化话题推送候选池，并按仿真边际收益贪心选择推送动作。\\
+\texttt{cpp/src/recommend.cpp} & 可选 C++ 候选好友批量线性打分。\\
+\texttt{cpp/src/diffusion.cpp} & 可选 C++ 扩散仿真，但当前输出缺少事件统计字段，Q3/Q4 最终统计回退到 Python。\\
+\texttt{cpp/src/push\_opt.cpp} & 可选 C++ 推送边际触达评估，Q4 贪心阶段实际使用了该后端。\\
+\bottomrule
+\end{longtable}
+
+\section{输出文件说明}
+\begin{longtable}{p{0.38\textwidth}p{0.52\textwidth}}
+\toprule
+文件 & 内容 \\
+\midrule
+\endfirsthead
+\toprule
+文件 & 内容 \\
+\midrule
+\endhead
+\texttt{runs/final/q1\_communities.csv} & 每个学生所属社群编号。\\
+\texttt{runs/final/q1\_top5\_dense\_communities.csv} & 内部密度最高的 5 个社群及其结构、属性画像指标。\\
+\texttt{runs/final/q1\_intercommunity\_raw\_edges.csv} & 社群间原始边数矩阵。\\
+\texttt{runs/final/q1\_intercommunity\_normalized\_strength.csv} & 社群间归一化连接强度矩阵。\\
+\texttt{runs/final/q2\_s11\_candidates\_scored.csv} & S11 所有非好友候选人的特征和排序分数。\\
+\texttt{runs/final/q2\_s11\_top3.csv} & 推荐给 S11 的 Top3 用户及解释字段。\\
+\texttt{runs/final/q3\_key\_users\_ranked.csv} & 科技话题关键用户排序。\\
+\texttt{runs/final/q3\_candidate\_diffusion.csv} & Top20 候选关键用户逐个作为源用户的扩散验证。\\
+\texttt{runs/final/q3\_spread\_stats.json} & Q3 最终扩散统计均值、标准差和分位数。\\
+\texttt{runs/final/q4\_push\_plan.csv} & Q4 文化话题最终推送计划。\\
+\texttt{runs/final/q4\_spread\_stats.json} & Q4 最终扩散统计、稳定性检验和边际收益检验。\\
+\bottomrule
+\end{longtable}
+
+\section{运行与编译步骤}
+程序侧可通过如下命令复现实验输出：
+\begin{verbatim}
+python -m campus_social.cli --config configs/default.yaml ^
+  --input data/校园圈抽样数据.xlsx --output runs/final
+\end{verbatim}
+论文侧在项目根目录下使用 XeLaTeX 与 BibTeX 编译：
+\begin{verbatim}
+xelatex main.tex
+bibtex main
+xelatex main.tex
+xelatex main.tex
+\end{verbatim}
+
+\end{document}

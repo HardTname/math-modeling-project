@@ -1,0 +1,47 @@
+\begin{thebibliography}{1}
+
+\bibitem{adamic2003friends}
+Lada~A. Adamic and Eytan Adar.
+\newblock Friends and neighbors on the web.
+\newblock {\em Social Networks}, 25(3):211--230, 2003.
+
+\bibitem{blondel2008fast}
+Vincent~D. Blondel, Jean-Loup Guillaume, Renaud Lambiotte, and Etienne
+  Lefebvre.
+\newblock Fast unfolding of communities in large networks.
+\newblock {\em Journal of Statistical Mechanics: Theory and Experiment},
+  2008(10):P10008, 2008.
+
+\bibitem{freeman1977set}
+Linton~C. Freeman.
+\newblock A set of measures of centrality based on betweenness.
+\newblock {\em Sociometry}, 40(1):35--41, 1977.
+
+\bibitem{liben2007link}
+David Liben-Nowell and Jon Kleinberg.
+\newblock The link-prediction problem for social networks.
+\newblock {\em Journal of the American Society for Information Science and
+  Technology}, 58(7):1019--1031, 2007.
+
+\bibitem{nemhauser1978analysis}
+George~L. Nemhauser, Laurence~A. Wolsey, and Marshall~L. Fisher.
+\newblock An analysis of approximations for maximizing submodular set
+  functions.
+\newblock {\em Mathematical Programming}, 14(1):265--294, 1978.
+
+\bibitem{newman2004finding}
+M.~E.~J. Newman and M.~Girvan.
+\newblock Finding and evaluating community structure in networks.
+\newblock {\em Physical Review E}, 69(2):026113, 2004.
+
+\bibitem{seidman1983network}
+Stephen~B. Seidman.
+\newblock Network structure and minimum degree.
+\newblock {\em Social Networks}, 5(3):269--287, 1983.
+
+\bibitem{zhou2009predicting}
+Tao Zhou, Linyuan L{\"u}, and Yi-Cheng Zhang.
+\newblock Predicting missing links via local information.
+\newblock {\em The European Physical Journal B}, 71(4):623--630, 2009.
+
+\end{thebibliography}

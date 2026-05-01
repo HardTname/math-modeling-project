@@ -1,0 +1,102 @@
+{
+  "mean_final_reached": 172.942,
+  "std_final_reached": 27.56631342780532,
+  "p05_final_reached": 148.0,
+  "p50_final_reached": 179.0,
+  "p95_final_reached": 191.0,
+  "mean_final_unique_sharers": 41.7725,
+  "std_final_unique_sharers": 10.22534809920914,
+  "p05_final_unique_sharers": 26.0,
+  "p50_final_unique_sharers": 43.0,
+  "p95_final_unique_sharers": 55.049999999999955,
+  "mean_final_share_events": 46.277,
+  "std_final_share_events": 11.643164131798539,
+  "p05_final_share_events": 28.0,
+  "p50_final_share_events": 47.0,
+  "p95_final_share_events": 62.0,
+  "mean_final_exposure_events": 265.1495,
+  "std_final_exposure_events": 50.84640744192258,
+  "mean_final_sharers": 41.7725,
+  "native_used": true,
+  "native_reason": "",
+  "topic": "culture",
+  "initial_source": "system_push",
+  "push_count": 3,
+  "iterations": 2000,
+  "horizon_hours": 48.0,
+  "expected_final_reached": 172.942,
+  "estimated_final_reached": 172.942,
+  "expected_reposted_users": 41.7725,
+  "native_greedy_used": true,
+  "daily_quota": 10,
+  "days": 2,
+  "min_marginal_gain": 5.0,
+  "greedy_iterations_native": 2000,
+  "greedy_iterations_python": 300,
+  "stability_check": {
+    "seed_count": 5,
+    "iterations_per_seed": 500,
+    "seeds": [
+      36650293,
+      52136156,
+      67622019,
+      83107882,
+      98593745
+    ],
+    "final_reached_mean": 172.896,
+    "final_reached_std": 28.573196950988876,
+    "final_reached_p05": 147.0,
+    "final_reached_p95": 191.0,
+    "native_used_all_runs": true,
+    "native_reason": "",
+    "per_seed": [
+      {
+        "seed": 36650293,
+        "mean_final_reached": 173.304,
+        "std_final_reached": 28.335694521221818,
+        "p05_final_reached": 151.0,
+        "p95_final_reached": 192.0,
+        "native_used": true
+      },
+      {
+        "seed": 52136156,
+        "mean_final_reached": 172.656,
+        "std_final_reached": 29.29999426621104,
+        "p05_final_reached": 137.8,
+        "p95_final_reached": 190.0,
+        "native_used": true
+      },
+      {
+        "seed": 67622019,
+        "mean_final_reached": 171.586,
+        "std_final_reached": 31.825313886904556,
+        "p05_final_reached": 143.95,
+        "p95_final_reached": 190.0,
+        "native_used": true
+      },
+      {
+        "seed": 83107882,
+        "mean_final_reached": 172.19,
+        "std_final_reached": 29.35680330008702,
+        "p05_final_reached": 143.9,
+        "p95_final_reached": 191.0,
+        "native_used": true
+      },
+      {
+        "seed": 98593745,
+        "mean_final_reached": 174.744,
+        "std_final_reached": 23.242428100351304,
+        "p05_final_reached": 151.0,
+        "p95_final_reached": 191.0,
+        "native_used": true
+      }
+    ]
+  },
+  "marginal_gain_check": {
+    "threshold": 5.0,
+    "min_selected_marginal_gain": 11.671999999999997,
+    "selected_above_threshold_count": 3,
+    "selected_count": 3,
+    "all_selected_above_threshold": true
+  }
+}

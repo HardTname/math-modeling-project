@@ -1,0 +1,121 @@
+{
+  "mean_final_reached": 174.875,
+  "std_final_reached": 17.55375672042882,
+  "p05_final_reached": 155.9,
+  "p50_final_reached": 177.0,
+  "p95_final_reached": 191.0,
+  "mean_final_unique_sharers": 41.8,
+  "std_final_unique_sharers": 8.51087539563352,
+  "p05_final_unique_sharers": 28.0,
+  "p50_final_unique_sharers": 42.5,
+  "p95_final_unique_sharers": 53.0,
+  "mean_final_share_events": 46.9875,
+  "std_final_share_events": 9.850753461030278,
+  "p05_final_share_events": 31.0,
+  "p50_final_share_events": 47.5,
+  "p95_final_share_events": 61.0,
+  "mean_final_exposure_events": 268.1125,
+  "std_final_exposure_events": 38.80431475686692,
+  "mean_final_sharers": 41.8,
+  "native_used": true,
+  "native_reason": "",
+  "topic": "culture",
+  "initial_source": "system_push",
+  "push_count": 4,
+  "iterations": 80,
+  "horizon_hours": 48.0,
+  "expected_final_reached": 174.875,
+  "estimated_final_reached": 174.875,
+  "expected_reposted_users": 41.8,
+  "native_greedy_used": true,
+  "daily_quota": 10,
+  "days": 2,
+  "min_marginal_gain": 5.0,
+  "greedy_iterations_native": 50,
+  "greedy_iterations_python": 1000,
+  "stability_check": {
+    "seed_count": 2,
+    "iterations_per_seed": 30,
+    "seeds": [
+      36650293,
+      52136156
+    ],
+    "final_reached_mean": 177.7,
+    "final_reached_std": 11.473592869425573,
+    "final_reached_p05": 160.45,
+    "final_reached_p95": 191.05,
+    "native_used_all_runs": true,
+    "native_reason": "",
+    "per_seed": [
+      {
+        "seed": 36650293,
+        "mean_final_reached": 179.7,
+        "std_final_reached": 8.000624975587845,
+        "p05_final_reached": 166.8,
+        "p95_final_reached": 191.1,
+        "native_used": true
+      },
+      {
+        "seed": 52136156,
+        "mean_final_reached": 175.7,
+        "std_final_reached": 13.830280787701552,
+        "p05_final_reached": 147.25,
+        "p95_final_reached": 190.1,
+        "native_used": true
+      }
+    ]
+  },
+  "marginal_gain_check": {
+    "threshold": 5.0,
+    "min_selected_marginal_gain": 6.5,
+    "selected_above_threshold_count": 3,
+    "selected_count": 3,
+    "all_selected_above_threshold": true
+  },
+  "local_search": {
+    "enabled": true,
+    "iterations_native": 80,
+    "iterations_python": 1000,
+    "min_improvement": 0.1,
+    "max_rounds": 1,
+    "adopted_count": 1,
+    "best_improvement": 5.362500000000011,
+    "native_used": true,
+    "adopted": [
+      {
+        "push_order": 2,
+        "day_window": 1,
+        "relative_hour": 0.0,
+        "slot_label": "D1 12:00",
+        "student_id": "S131",
+        "active_period": "下午",
+        "culture_participation": 8.0,
+        "tech_participation": 3.0,
+        "interaction": 25.0,
+        "degree": 14,
+        "activity_score": 0.6965811965811965,
+        "marginal_gain": 9.337500000000006,
+        "expected_spread_before_select": 167.0,
+        "expected_spread_after_select": 176.3375,
+        "initial_source": "system_push",
+        "local_search_replaced": true,
+        "local_search_round": 1,
+        "local_search_original_student_id": "S123",
+        "local_search_original_slot_label": "D1 12:00",
+        "local_search_original_relative_hour": 0.0,
+        "local_search_improvement": 5.362500000000011
+      }
+    ]
+  },
+  "plan_validation": {
+    "enabled": true,
+    "candidate_count": 5,
+    "iterations_per_seed": 60,
+    "seed_count": 2,
+    "selected_plan_id": "swap_2",
+    "selected_source": "local_swap_audit",
+    "selected_mean_final_reached": 174.98333333333332,
+    "selected_mean_final_unique_sharers": 42.18333333333333,
+    "native_used_all_runs": true
+  }
+}

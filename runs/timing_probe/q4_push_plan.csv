@@ -1,0 +1,4 @@
+﻿push_order,day_window,relative_hour,slot_label,student_id,active_period,culture_participation,tech_participation,interaction,degree,activity_score,marginal_gain,expected_spread_before_select,expected_spread_after_select,initial_source
+1,1,0.0,D1 12:00,S19,晚上,10.0,3.0,18.9,25,0.4904490188997231,128.6655,0.0,128.6655,system_push
+2,1,0.0,D1 12:00,S131,下午,8.0,3.0,25.0,14,0.6965811965811965,30.191000000000003,128.0105,158.2015,system_push
+3,1,0.0,D1 12:00,S13,下午,10.0,2.0,15.4,28,0.4353304442036836,11.671999999999997,162.1975,173.8695,system_push

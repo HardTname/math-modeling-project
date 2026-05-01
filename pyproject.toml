@@ -1,0 +1,32 @@
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.12"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "campus-social"
+version = "0.1.0"
+description = "Campus social network analysis with Python orchestration and optional C++ acceleration."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Campus Social Modeling Team" }]
+dependencies = [
+  "pandas>=2.2",
+  "openpyxl>=3.1",
+  "networkx>=3.2",
+  "numpy>=1.26",
+  "scikit-learn>=1.4",
+  "matplotlib>=3.8",
+  "PyYAML>=6.0",
+]
+
+[project.scripts]
+campus-social = "campus_social.cli:main"
+
+[tool.scikit-build]
+cmake.source-dir = "."
+wheel.packages = ["src/campus_social"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
